@@ -1,0 +1,53 @@
+{
+  "version": "2.0.0",
+  "windows": {
+    "options": {
+      "shell": {
+        "executable": "powershell.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+      }
+    }
+  },
+  "tasks": [
+    {
+      "label": "Build: board",
+      "type": "shell",
+      "command": "& '${workspaceFolder}/Tools/keil.ps1' build board; exit $LASTEXITCODE",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": {
+        "owner": "keil",
+        "fileLocation": ["autoDetect", "${workspaceFolder}"],
+        "pattern": { "regexp": "^(.*)\\((\\d+)\\): (error|warning): (.*)$", "file": 1, "line": 2, "severity": 3, "message": 4 }
+      }
+    },
+    {
+      "label": "Build: emulator",
+      "type": "shell",
+      "command": "& '${workspaceFolder}/Tools/keil.ps1' build emulator; exit $LASTEXITCODE",
+      "group": "build",
+      "problemMatcher": {
+        "owner": "keil",
+        "fileLocation": ["autoDetect", "${workspaceFolder}"],
+        "pattern": { "regexp": "^(.*)\\((\\d+)\\): (error|warning): (.*)$", "file": 1, "line": 2, "severity": 3, "message": 4 }
+      }
+    },
+    {
+      "label": "Run: emulator (uVision debug)",
+      "type": "shell",
+      "command": "& '${workspaceFolder}/Tools/keil.ps1' debug emulator; exit $LASTEXITCODE",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run: flash the board",
+      "type": "shell",
+      "command": "& '${workspaceFolder}/Tools/keil.ps1' flash; exit $LASTEXITCODE",
+      "problemMatcher": []
+    },
+    {
+      "label": "Audio: preview on the PC (.wav)",
+      "type": "shell",
+      "command": "& '${workspaceFolder}/Tools/audio_preview/preview.ps1' -Play; exit $LASTEXITCODE",
+      "problemMatcher": "$gcc"
+    }
+  ]
+}

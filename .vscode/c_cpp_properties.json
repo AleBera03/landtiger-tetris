@@ -1,0 +1,21 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "Board",
+      "includePath": [
+        "${workspaceFolder}/Source",
+        "${workspaceFolder}/Source/button_EXINT",
+        "${workspaceFolder}/Source/led",
+        "${workspaceFolder}/Source/timer",
+        "${workspaceFolder}/Source/CMSIS_core",
+        "${env:LOCALAPPDATA}/Arm/Packs/Keil/LPC1700_DFP/2.7.2/Device/Include"
+      ],
+      "defines": [],
+      "compilerPath": "${env:LOCALAPPDATA}/Keil_v5/ARM/ARMCLANG/bin/armclang.exe",
+      "compilerArgs": ["--target=arm-arm-none-eabi", "-mcpu=cortex-m3"],
+      "intelliSenseMode": "clang-arm",
+      "cStandard": "gnu11"
+    }
+  ]
+}
