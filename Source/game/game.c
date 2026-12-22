@@ -46,7 +46,7 @@ void change_game_state(void){
 		key2_callback = instant_fall;
 		print_center_str(command_box, 0, "Press\nKEY1\nto pause");
 		enable_timer(0);
-		enable_timer(1);
+		if (slowing) enable_timer(1);	// only if there is a slow down to finish
 	}
 	
 }
@@ -55,6 +55,7 @@ void change_game_state(void){
 void game_over(void){
 	tim0_callback = null;
 	key2_callback = null;
+	if (slowing) end_slowdown();	// a new game starts at normal speed
 	stop_melody();
 #if !NO_MUSIC
 	start_melody(&gameover_melody);

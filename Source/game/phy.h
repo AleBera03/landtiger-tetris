@@ -45,6 +45,7 @@ void rotate(void);
 void lock_delay(void);
 void double_speed(void);
 void restore_speed(void);
+void set_speed(uint8_t new_speed);
 void flush_all_buffer(void);
 
 #endif

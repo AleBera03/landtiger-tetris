@@ -2,7 +2,9 @@
 #include "draw.h"
 
 LFSR lfsr_powerup;
-int COUNTERclearhalf=0, COUNTERslowdown=0, slowing;
+int COUNTERclearhalf=0, COUNTERslowdown=0;
+volatile uint8_t slowing = 0;		// 1 while the slow down is active
+static uint8_t normal_speed;		// speed to go back to when it ends
 
 
 void push_powerup(uint16_t color){
@@ -41,31 +43,22 @@ void end_slowdown(void){
 	disable_timer(1);
 	slowing = 0;
 	COUNTERslowdown = 0;
-	old_speed *= 2;
-	if (speed == old_speed){
-		speed = old_speed*2;
-	}
-	else{
-		speed = old_speed;
-	}
-	NVIC_EnableIRQ(ADC_IRQn);
+	set_speed(normal_speed);
+	NVIC_EnableIRQ(ADC_IRQn);		// from now on the potentiometer counts again
 }
 
 
 void slow_down_effect(void){
-	reset_timer(1);
-	slowing = 1;
-	init_timer_sec(1, 15, 0);
-	if (old_speed > 1){
-		if (speed == old_speed){
-			old_speed /= 2;
-			speed = old_speed;
-		}
-		else{
-			old_speed /= 2;
-		}
+	if (old_speed <= 1){		// already at the minimum speed, no effect
+		COUNTERslowdown = 0;
+		return;
 	}
-	tim1_callback = end_slowdown;
+	slowing = 1;
+	normal_speed = old_speed;
 	NVIC_DisableIRQ(ADC_IRQn);
+	set_speed(1);
+	reset_timer(1);
+	init_timer_sec(1, 15, 0);
+	tim1_callback = end_slowdown;
 	enable_timer(1);
 }

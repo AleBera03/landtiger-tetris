@@ -644,6 +644,23 @@ void lock_delay(void){
 }
 
 
+// change the base speed
+void set_speed(uint8_t new_speed){
+
+	speed = (speed == old_speed*2) ? new_speed*2 : new_speed; // keep the soft drop
+	old_speed = new_speed;
+	
+	// during the lock delay TIMER0 is busy
+	// lock_delay will use the new speed
+	if (falling && lock == 0){
+		disable_timer(0);
+		reset_timer(0);
+		change_count(0, TIMER_FREQUENCY/speed);
+		enable_timer(0);
+	}
+	
+}
+
 void double_speed(void){
 
 	disable_timer(0);
