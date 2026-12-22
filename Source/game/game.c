@@ -39,7 +39,7 @@ void change_game_state(void){
 			new_game = 0;
 			clear_field(command_field);
 			clear_field(play_field);
-#ifndef NO_MUSIC
+#if !NO_MUSIC
 			start_melody(&backgrd_melody);    // it keeps playing during the pause
 #endif
 		}
@@ -56,7 +56,7 @@ void game_over(void){
 	tim0_callback = null;
 	key2_callback = null;
 	stop_melody();
-#ifndef NO_MUSIC
+#if !NO_MUSIC
 	start_melody(&gameover_melody);
 #endif
 	active = 0;

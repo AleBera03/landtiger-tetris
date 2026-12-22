@@ -322,7 +322,7 @@ void reset_timer( uint8_t timer_num )
 
 uint32_t compute_count(uint32_t TimeInterval, int exp)
 {
-    uint64_t base = 25000000ULL; // 0x17D7840
+    uint64_t base = TIMER_FREQUENCY;
     uint64_t factor = 1;
 
     int i, e = (exp < 0) ? -exp : exp;

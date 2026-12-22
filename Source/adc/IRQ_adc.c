@@ -34,7 +34,7 @@ void ADC_IRQHandler(void) {
 				old_speed = speed_val;
 				disable_timer(0);
 				reset_timer(0);
-				change_count(0, 0x17D7840/old_speed);
+				change_count(0, TIMER_FREQUENCY/old_speed);
 				enable_timer(0);
 			}
 		

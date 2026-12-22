@@ -29,7 +29,7 @@ extern const TETROMINO tetro_table[NTETROMINO];
 
 
 
-extern uint8_t falling, active, speed, old_speed, new_game;
+extern volatile uint8_t falling, active, speed, old_speed, new_game;
 extern uint32_t high_score, current_score;
 
 

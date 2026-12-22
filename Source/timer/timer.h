@@ -12,6 +12,8 @@
 
 #include "LPC17xx.h"
 
+#define TIMER_FREQUENCY 25000000		// PCLK of the timers, CCLK/4 = 25 MHz
+
 /* init_timer.c */
 uint32_t init_timer_sec( uint8_t timer_num, uint32_t seconds, int exp /*exponent of decimal base, e.g. 10^-2*/);
 void change_sec(uint8_t time_num, uint32_t seconds, int exp);

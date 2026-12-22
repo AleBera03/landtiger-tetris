@@ -3,7 +3,7 @@
 
 static TETROMINO gbl_tetromino;
 static POINT old_points[NBLOCK];  // actual points, already shifted by old positions
-uint8_t falling, active, speed, old_speed, new_game;
+volatile uint8_t falling, active, speed, old_speed, new_game;	// shared between main and the interrupts
 static uint8_t lock;
 static uint32_t total_cleared_lines;
 uint32_t high_score, current_score;
@@ -197,6 +197,7 @@ static __attribute__((always_inline)) void end_fall(void){
 	disable_timer(0);
 	lock = 1;
 	tim0_tc = LPC_TIM0->TC;
+	reset_timer(0);		// the lock delay always starts from zero (TC could already be over the new MR0)
 	change_sec(0, map_lockdelays(speed), -1);
 	tim0_callback = lock_delay;
 	enable_timer(0);
@@ -452,7 +453,7 @@ void update_score(uint8_t lines, uint8_t tetro_placed){
 
 uint8_t clear_half_lines(void){
 	uint8_t found;
-	int X, Y, cnt;
+	int X, Y, cnt, cleared;
 	
 	// count non null lines
 	cnt = 0;
@@ -469,14 +470,15 @@ uint8_t clear_half_lines(void){
 	}
 	
 	Y = PLAY_YMAX-1;
-	for (cnt = cnt/2; cnt > 0; cnt--){
+	cleared = cnt/2;
+	for (cnt = cleared; cnt > 0; cnt--){
 		clear_line(Y--);
 	}
 	
 	// drop all
 	drop_all();
 	
-	return cnt/2;
+	return cleared;
 	
 }
 
@@ -516,7 +518,7 @@ uint8_t spawn_tetromino(uint8_t tetr_num){
 	lock = 0;
 	falling = 1;
 	reset_timer(0);
-	init_timer_count(0, 0x17D7840/speed);
+	init_timer_count(0, TIMER_FREQUENCY/speed);
 	tim0_callback = fall;
 	key2_callback = instant_fall;
 	enable_timer(0);
@@ -611,6 +613,7 @@ void rotate(void){
 void lock_delay(void){
 
 	uint8_t coll;
+	uint32_t period;
 	flush_old_points();
 	coll = detect_collision(0, 1, gbl_tetromino.rot);
 	switch (coll){
@@ -630,9 +633,11 @@ void lock_delay(void){
 	}
 	
 	disable_timer(0);
+	period = TIMER_FREQUENCY/speed;
+	if (tim0_tc >= period) tim0_tc = period - 1;
 	LPC_TIM0->TC = tim0_tc;
 	tim0_callback = fall;
-	change_count(0, 0x17D7840/speed);
+	change_count(0, period);
 	enable_timer(0);
 	lock = 0;
 	
@@ -644,14 +649,14 @@ void double_speed(void){
 	disable_timer(0);
 	reset_timer(0);
 	speed = old_speed * 2;
-	change_count(0, 0x17D7840/speed);
+	change_count(0, TIMER_FREQUENCY/speed);
 	enable_timer(0);
 	
 }
 
 void restore_speed(void){
 	
-	change_count(0, 0x17D7840/old_speed);
+	change_count(0, TIMER_FREQUENCY/old_speed);
 	speed = old_speed;
 	
 }

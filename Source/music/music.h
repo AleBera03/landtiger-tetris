@@ -18,8 +18,6 @@
  * nor TIMER3 is involved in the audio.
  */
 
-#define TIMER_FREQUENCY 25000000  // PCLK of TIMER2 (CCLK/4)
-
 #ifdef SIMULATOR
 	#define SAMPLE_RATE 10000       // the emulator is slow -> half of the interrupts
 #else
