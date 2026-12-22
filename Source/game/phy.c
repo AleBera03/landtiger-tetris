@@ -215,31 +215,27 @@ static __attribute__((always_inline)) void render_buffer(void){
 	}
 }
 
-static __attribute__((always_inline)) void drop_block(int X, int Y){
-
-	int Xold, Yold;
-	uint16_t Xraw, Yraw, color;
-	Xold = X; Yold = Y;
-	
-	color = play_buffer[Xold][Yold];
-	play_buffer[Xold][Yold] = 0;
-	
-	while( (Y>=-1) && ((Y+1)<PLAY_YMAX) && (play_buffer[X][Y+1] == 0) )
-		Y++;
-	
-	play_buffer[X][Y] = color;
-	
-}
-
+// after some lines have been cleared: shift down the lines above, each one as a
+// whole (holes included), so that no empty line is left between lines with blocks
 static __attribute__((always_inline)) void drop_all(void){
-	int X, Y;
+	int X, Y, Ynew;
+	uint8_t found;
 	
+	Ynew = PLAY_YMAX - 1;		// where the next line with blocks has to go
 	for (Y = PLAY_YMAX - 1; Y>=0; Y--){
+		found = 0;
 		for (X=0; X<PLAY_XMAX; X++){
-			if (play_buffer[X][Y] != 0){
-				drop_block(X, Y);
+			if (play_buffer[X][Y] != 0) found = 1;
+		}
+		if (found == 0) continue;
+		
+		if (Ynew != Y){
+			for (X=0; X<PLAY_XMAX; X++){
+				play_buffer[X][Ynew] = play_buffer[X][Y];
+				play_buffer[X][Y] = 0;
 			}
 		}
+		Ynew--;
 	}
 	
 	render_buffer();
