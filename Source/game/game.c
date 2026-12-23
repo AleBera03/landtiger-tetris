@@ -18,6 +18,11 @@ void game_loop(void){
 				game_over();
 			}
 		}
+		else{
+			// the generators never stop: the numbers depend on when the player presses the buttons
+			lfsr_step(&rand_tetro);
+			lfsr_step(&lfsr_8bit);
+		}
 	}
 }
 
@@ -39,14 +44,14 @@ void change_game_state(void){
 			new_game = 0;
 			clear_field(command_field);
 			clear_field(play_field);
-#ifndef NO_MUSIC
+#if !NO_MUSIC
 			start_melody(&backgrd_melody);    // it keeps playing during the pause
 #endif
 		}
 		key2_callback = instant_fall;
 		print_center_str(command_box, 0, "Press\nKEY1\nto pause");
 		enable_timer(0);
-		enable_timer(1);
+		if (slowing) enable_timer(1);	// only if there is a slow down to finish
 	}
 	
 }
@@ -55,8 +60,9 @@ void change_game_state(void){
 void game_over(void){
 	tim0_callback = null;
 	key2_callback = null;
+	if (slowing) end_slowdown();	// a new game starts at normal speed
 	stop_melody();
-#ifndef NO_MUSIC
+#if !NO_MUSIC
 	start_melody(&gameover_melody);
 #endif
 	active = 0;
@@ -65,7 +71,7 @@ void game_over(void){
 		high_score = current_score;
 	current_score = 0;
 	print_score(current_score_box, 0);
-	print_score(cleared_line_box, 0);
+	reset_lines();
 	print_score(high_score_box, high_score);
 	flush_all_buffer();
 	clear_field(command_field);

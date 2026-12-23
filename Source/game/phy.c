@@ -3,9 +3,10 @@
 
 static TETROMINO gbl_tetromino;
 static POINT old_points[NBLOCK];  // actual points, already shifted by old positions
-uint8_t falling, active, speed, old_speed, new_game;
+volatile uint8_t falling, active, speed, old_speed, new_game;	// shared between main and the interrupts
 static uint8_t lock;
 static uint32_t total_cleared_lines;
+static uint32_t cl_5, cl_10;		// lines cleared since the last powerup / malus
 uint32_t high_score, current_score;
 
 // tim0 dump
@@ -46,9 +47,9 @@ const TETROMINO tetro_table[NTETROMINO] = {
 	{
 		{
 			{{ 0, 0 },{ 1, 0 },{ 2, 0 },{ 1, 1 }}, // 0 deg
-			{{ 0, 0 },{ 0, 1 },{ 0, 2 },{ 1, 1 }}, // 90 deg 
-			{{ 0, 0 },{ -1, 0 },{ -2, 0 },{ -1, 1 }}, // 180 deg 
-			{{ 0, 0 },{ 0, -1 },{ 0, -2 },{ -1, -1 }} // 270 deg 
+			{{ 1, 0 },{ 0, 1 },{ 1, 1 },{ 1, 2 }}, // 90 deg 
+			{{ 1, 0 },{ 0, 1 },{ 1, 1 },{ 2, 1 }}, // 180 deg 
+			{{ 0, 0 },{ 0, 1 },{ 1, 1 },{ 0, 2 }} // 270 deg 
 		},
 		0, 0, 0, Purple
 	},
@@ -74,8 +75,8 @@ const TETROMINO tetro_table[NTETROMINO] = {
 		{
 			{{ 1, 0 },{ 2, 0 },{ 0, 1 },{ 1, 1 }}, // 0 deg
 			{{ 0, 0 },{ 0, 1 },{ 1, 1 },{ 1, 2 }}, // 90 deg 
-			{{ 0, 0 },{ 1, 0 },{ 1, 1 },{ 2, 1 }}, // 180 deg 
-			{{ 0, 1 },{ 0, 2 },{ 1, 0 },{ 1, 1 }} // 270 deg 
+			{{ 1, 0 },{ 2, 0 },{ 0, 1 },{ 1, 1 }}, // 180 deg 
+			{{ 0, 0 },{ 0, 1 },{ 1, 1 },{ 1, 2 }} // 270 deg 
 		},
 		0, 0, 0, Green
 	},
@@ -83,14 +84,15 @@ const TETROMINO tetro_table[NTETROMINO] = {
 		{
 			{{ 0, 0 },{ 1, 0 },{ 1, 1 },{ 2, 1 }}, // 0 deg
 			{{ 0, 1 },{ 0, 2 },{ 1, 0 },{ 1, 1 }}, // 90 deg 
-			{{ 0, 1 },{ 1, 1 },{ 1, 0 },{ 2, 0 }}, // 180 deg 
-			{{ 0, 0 },{ 0, 1 },{ 1, 1 },{ 1, 2 }} // 270 deg 
+			{{ 0, 0 },{ 1, 0 },{ 1, 1 },{ 2, 1 }}, // 180 deg 
+			{{ 0, 1 },{ 0, 2 },{ 1, 0 },{ 1, 1 }} // 270 deg 
 		},
 		0, 0, 0, Red
 	}
 };
 
 static uint16_t play_buffer[PLAY_XMAX][PLAY_YMAX] = {0};
+static volatile uint8_t overflow = 0;		// 1 when the malus has pushed the blocks over the top
 
 static __attribute__((always_inline)) uint16_t trans_coord(uint16_t start, int coord, int pos){
 	uint16_t res;
@@ -197,6 +199,7 @@ static __attribute__((always_inline)) void end_fall(void){
 	disable_timer(0);
 	lock = 1;
 	tim0_tc = LPC_TIM0->TC;
+	reset_timer(0);		// the lock delay always starts from zero (TC could already be over the new MR0)
 	change_sec(0, map_lockdelays(speed), -1);
 	tim0_callback = lock_delay;
 	enable_timer(0);
@@ -214,47 +217,43 @@ static __attribute__((always_inline)) void render_buffer(void){
 	}
 }
 
-static __attribute__((always_inline)) void drop_block(int X, int Y){
-
-	int Xold, Yold;
-	uint16_t Xraw, Yraw, color;
-	Xold = X; Yold = Y;
-	
-	color = play_buffer[Xold][Yold];
-	play_buffer[Xold][Yold] = 0;
-	
-	while( (Y>=-1) && ((Y+1)<PLAY_YMAX) && (play_buffer[X][Y+1] == 0) )
-		Y++;
-	
-	play_buffer[X][Y] = color;
-	
-}
-
+// after some lines have been cleared: shift down the lines above, each one as a
+// whole (holes included), so that no empty line is left between lines with blocks
 static __attribute__((always_inline)) void drop_all(void){
-	int X, Y;
+	int X, Y, Ynew;
+	uint8_t found;
 	
+	Ynew = PLAY_YMAX - 1;		// where the next line with blocks has to go
 	for (Y = PLAY_YMAX - 1; Y>=0; Y--){
+		found = 0;
 		for (X=0; X<PLAY_XMAX; X++){
-			if (play_buffer[X][Y] != 0){
-				drop_block(X, Y);
+			if (play_buffer[X][Y] != 0) found = 1;
+		}
+		if (found == 0) continue;
+		
+		if (Ynew != Y){
+			for (X=0; X<PLAY_XMAX; X++){
+				play_buffer[X][Ynew] = play_buffer[X][Y];
+				play_buffer[X][Y] = 0;
 			}
 		}
+		Ynew--;
 	}
 	
 	render_buffer();
 }
 
 
-void goup_all(int shift){
+uint8_t goup_all(int shift){
 	
 	int X, Y;
 	uint16_t Xraw, Yraw, color;
 	
-	if (shift < 0) return;
+	if (shift < 1) return 0;
 	
 	// checks first line
 	for (X=0; X<PLAY_XMAX; X++){
-		if (play_buffer[X][shift-1] != 0) return;
+		if (play_buffer[X][shift-1] != 0) return 1;
 	}
 	
 	// shift all blocks within buffer
@@ -269,6 +268,7 @@ void goup_all(int shift){
 	// render all
 	render_buffer();
 	
+	return 0;
 }
 
 // malus
@@ -316,41 +316,35 @@ void drawpowerup(uint8_t X, uint8_t Y, uint8_t pu){
 }
 
 
-// genpowerup
-void genpowerup(void){
+// replaces a random block of the lowest line that has some with a random powerup
+// returns 0 if there is no block to replace
+uint8_t genpowerup(void){
 
-	int X, Y, Xold, Yold;
-	uint8_t pu, rand, flag;
-	uint16_t Xraw, Yraw;
+	int X, Y;
+	uint8_t cnt, pick;
 	
 	for (Y=PLAY_YMAX-1; Y>=0; Y--){
-			flag = 0;
-			for (X=0; X<PLAY_XMAX; X++){
-				if (play_buffer[X][Y] == DarkGrey){
-					Xold = X; Yold = Y;
-					flag = 1;
-					rand = lfsr_step(&lfsr_8bit);
-					if (rand >= 205){
-						rand = lfsr_step(&lfsr_8bit);
-						if (rand > 128){
-							drawpowerup(X, Y, 1);
-						}
-						else{
-							drawpowerup(X, Y, 0);
-						}
-						return;
-					}
-				}
-			}
-			if (flag == 1){
-				if (Y == PLAY_YMAX-1 && flag == 0) return;
-				break;
-			}
+		// count the blocks of this line that can be replaced
+		cnt = 0;
+		for (X=0; X<PLAY_XMAX; X++){
+			if (play_buffer[X][Y] == DarkGrey) cnt++;
+		}
+		if (cnt == 0) continue;
+		
+		// choose one of them
+		pick = lfsr_step(&lfsr_8bit) % cnt;
+		for (X=0; X<PLAY_XMAX; X++){
+			if (play_buffer[X][Y] != DarkGrey) continue;
+			if (pick == 0) break;
+			pick--;
+		}
+		
+		drawpowerup(X, Y, lfsr_step(&lfsr_8bit) % 2);
+		LFSRchangeseed(&lfsr_8bit);
+		return 1;
 	}
 	
-	drawpowerup(Xold, Yold, 0);
-	LFSRchangeseed(&lfsr_8bit);
-	
+	return 0;
 }
 
 void clear_line(int Y){
@@ -404,7 +398,6 @@ uint8_t tetro_lines(void){
 static uint8_t tetris = 0;
 void update_score(uint8_t lines, uint8_t tetro_placed){
 
-	static uint32_t cl_5, cl_10;
 	cl_5 += lines;
 	cl_10 += lines;
 	total_cleared_lines += lines;
@@ -428,31 +421,40 @@ void update_score(uint8_t lines, uint8_t tetro_placed){
 			print_center_str(cleared_line_box, 0, "Cleared\nLines");
 			tetris = 0;
 		}
-		print_score(cleared_line_box, lines);
 	}
+	print_score(cleared_line_box, total_cleared_lines);
 	print_score(current_score_box, current_score);
 	
 	
 	// old value: 5
 	if (tetro_placed && cl_5 >= 5){
-		cl_5 -= 5;
-		genpowerup();
+		if (genpowerup()) cl_5 -= 5;		// empty field: try again with the next tetromino
 	}
 	pop_powerup();
 	
 	// old value: 10
 	if (tetro_placed && cl_10 >= 10){
 		cl_10 -= 10;
-		goup_all(1);
-		rand_malus();
+		if (goup_all(1)) overflow = 1;		// game lost, see spawn_tetromino
+		else rand_malus();
 	}
 	
+}
+
+void reset_lines(void){
+	total_cleared_lines = 0;
+	cl_5 = 0;
+	cl_10 = 0;
+	tetris = 0;
+	clear_field(cleared_line_field);		// it could still show TETRIS
+	print_center_str(cleared_line_box, 0, "Cleared\nLines");
+	print_score(cleared_line_box, 0);
 }
 
 
 uint8_t clear_half_lines(void){
 	uint8_t found;
-	int X, Y, cnt;
+	int X, Y, cnt, cleared;
 	
 	// count non null lines
 	cnt = 0;
@@ -469,14 +471,15 @@ uint8_t clear_half_lines(void){
 	}
 	
 	Y = PLAY_YMAX-1;
-	for (cnt = cnt/2; cnt > 0; cnt--){
+	cleared = cnt/2;
+	for (cnt = cleared; cnt > 0; cnt--){
 		clear_line(Y--);
 	}
 	
 	// drop all
 	drop_all();
 	
-	return cnt/2;
+	return cleared;
 	
 }
 
@@ -495,6 +498,12 @@ void draw_tetromino(uint8_t collided){
 }
 
 uint8_t spawn_tetromino(uint8_t tetr_num){
+	
+	// the malus did not fit in the field: game over
+	if (overflow){
+		overflow = 0;
+		return 1;
+	}
 	
 	gbl_tetromino = tetro_table[tetr_num];
 	speed = old_speed;
@@ -516,7 +525,7 @@ uint8_t spawn_tetromino(uint8_t tetr_num){
 	lock = 0;
 	falling = 1;
 	reset_timer(0);
-	init_timer_count(0, 0x17D7840/speed);
+	init_timer_count(0, TIMER_FREQUENCY/speed);
 	tim0_callback = fall;
 	key2_callback = instant_fall;
 	enable_timer(0);
@@ -611,6 +620,7 @@ void rotate(void){
 void lock_delay(void){
 
 	uint8_t coll;
+	uint32_t period;
 	flush_old_points();
 	coll = detect_collision(0, 1, gbl_tetromino.rot);
 	switch (coll){
@@ -630,28 +640,47 @@ void lock_delay(void){
 	}
 	
 	disable_timer(0);
+	period = TIMER_FREQUENCY/speed;
+	if (tim0_tc >= period) tim0_tc = period - 1;
 	LPC_TIM0->TC = tim0_tc;
 	tim0_callback = fall;
-	change_count(0, 0x17D7840/speed);
+	change_count(0, period);
 	enable_timer(0);
 	lock = 0;
 	
 }
 
 
+// change the base speed
+void set_speed(uint8_t new_speed){
+
+	speed = (speed == old_speed*2) ? new_speed*2 : new_speed; // keep the soft drop
+	old_speed = new_speed;
+	
+	// during the lock delay TIMER0 is busy
+	// lock_delay will use the new speed
+	if (falling && lock == 0){
+		disable_timer(0);
+		reset_timer(0);
+		change_count(0, TIMER_FREQUENCY/speed);
+		enable_timer(0);
+	}
+	
+}
+
 void double_speed(void){
 
 	disable_timer(0);
 	reset_timer(0);
 	speed = old_speed * 2;
-	change_count(0, 0x17D7840/speed);
+	change_count(0, TIMER_FREQUENCY/speed);
 	enable_timer(0);
 	
 }
 
 void restore_speed(void){
 	
-	change_count(0, 0x17D7840/old_speed);
+	change_count(0, TIMER_FREQUENCY/old_speed);
 	speed = old_speed;
 	
 }

@@ -13,6 +13,9 @@ void gen_rand_powerup(uint8_t X, uint8_t Y); // field coords (NOT raw)
 // finals pop function
 void clear_half_effect(void);
 void slow_down_effect(void);
+void end_slowdown(void);
+
+extern volatile uint8_t slowing;
 
 
 #endif

@@ -29,12 +29,13 @@ extern const TETROMINO tetro_table[NTETROMINO];
 
 
 
-extern uint8_t falling, active, speed, old_speed, new_game;
+extern volatile uint8_t falling, active, speed, old_speed, new_game;
 extern uint32_t high_score, current_score;
 
 
-void goup_all(int shift); // go up all block by shift
+uint8_t goup_all(int shift); // go up all block by shift, returns 1 if they do not fit
 void update_score(uint8_t lines, uint8_t tetr_placed);
+void reset_lines(void);
 uint8_t spawn_tetromino(uint8_t tetr_num);
 void clear_line(int Y);
 uint8_t clear_half_lines(void);
@@ -45,6 +46,7 @@ void rotate(void);
 void lock_delay(void);
 void double_speed(void);
 void restore_speed(void);
+void set_speed(uint8_t new_speed);
 void flush_all_buffer(void);
 
 #endif
