@@ -71,7 +71,7 @@ void game_over(void){
 		high_score = current_score;
 	current_score = 0;
 	print_score(current_score_box, 0);
-	print_score(cleared_line_box, 0);
+	reset_lines();
 	print_score(high_score_box, high_score);
 	flush_all_buffer();
 	clear_field(command_field);

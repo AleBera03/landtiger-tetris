@@ -6,6 +6,7 @@ static POINT old_points[NBLOCK];  // actual points, already shifted by old posit
 volatile uint8_t falling, active, speed, old_speed, new_game;	// shared between main and the interrupts
 static uint8_t lock;
 static uint32_t total_cleared_lines;
+static uint32_t cl_5, cl_10;		// lines cleared since the last powerup / malus
 uint32_t high_score, current_score;
 
 // tim0 dump
@@ -397,7 +398,6 @@ uint8_t tetro_lines(void){
 static uint8_t tetris = 0;
 void update_score(uint8_t lines, uint8_t tetro_placed){
 
-	static uint32_t cl_5, cl_10;
 	cl_5 += lines;
 	cl_10 += lines;
 	total_cleared_lines += lines;
@@ -421,8 +421,8 @@ void update_score(uint8_t lines, uint8_t tetro_placed){
 			print_center_str(cleared_line_box, 0, "Cleared\nLines");
 			tetris = 0;
 		}
-		print_score(cleared_line_box, lines);
 	}
+	print_score(cleared_line_box, total_cleared_lines);
 	print_score(current_score_box, current_score);
 	
 	
@@ -439,6 +439,16 @@ void update_score(uint8_t lines, uint8_t tetro_placed){
 		else rand_malus();
 	}
 	
+}
+
+void reset_lines(void){
+	total_cleared_lines = 0;
+	cl_5 = 0;
+	cl_10 = 0;
+	tetris = 0;
+	clear_field(cleared_line_field);		// it could still show TETRIS
+	print_center_str(cleared_line_box, 0, "Cleared\nLines");
+	print_score(cleared_line_box, 0);
 }
 
 
