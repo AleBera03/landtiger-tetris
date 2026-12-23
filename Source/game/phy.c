@@ -91,6 +91,7 @@ const TETROMINO tetro_table[NTETROMINO] = {
 };
 
 static uint16_t play_buffer[PLAY_XMAX][PLAY_YMAX] = {0};
+static volatile uint8_t overflow = 0;		// 1 when the malus has pushed the blocks over the top
 
 static __attribute__((always_inline)) uint16_t trans_coord(uint16_t start, int coord, int pos){
 	uint16_t res;
@@ -242,16 +243,16 @@ static __attribute__((always_inline)) void drop_all(void){
 }
 
 
-void goup_all(int shift){
+uint8_t goup_all(int shift){
 	
 	int X, Y;
 	uint16_t Xraw, Yraw, color;
 	
-	if (shift < 0) return;
+	if (shift < 1) return 0;
 	
 	// checks first line
 	for (X=0; X<PLAY_XMAX; X++){
-		if (play_buffer[X][shift-1] != 0) return;
+		if (play_buffer[X][shift-1] != 0) return 1;
 	}
 	
 	// shift all blocks within buffer
@@ -266,6 +267,7 @@ void goup_all(int shift){
 	// render all
 	render_buffer();
 	
+	return 0;
 }
 
 // malus
@@ -440,8 +442,8 @@ void update_score(uint8_t lines, uint8_t tetro_placed){
 	// old value: 10
 	if (tetro_placed && cl_10 >= 10){
 		cl_10 -= 10;
-		goup_all(1);
-		rand_malus();
+		if (goup_all(1)) overflow = 1;		// game lost, see spawn_tetromino
+		else rand_malus();
 	}
 	
 }
@@ -493,6 +495,12 @@ void draw_tetromino(uint8_t collided){
 }
 
 uint8_t spawn_tetromino(uint8_t tetr_num){
+	
+	// the malus did not fit in the field: game over
+	if (overflow){
+		overflow = 0;
+		return 1;
+	}
 	
 	gbl_tetromino = tetro_table[tetr_num];
 	speed = old_speed;
