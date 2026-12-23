@@ -315,41 +315,35 @@ void drawpowerup(uint8_t X, uint8_t Y, uint8_t pu){
 }
 
 
-// genpowerup
-void genpowerup(void){
+// replaces a random block of the lowest line that has some with a random powerup
+// returns 0 if there is no block to replace
+uint8_t genpowerup(void){
 
-	int X, Y, Xold, Yold;
-	uint8_t pu, rand, flag;
-	uint16_t Xraw, Yraw;
+	int X, Y;
+	uint8_t cnt, pick;
 	
 	for (Y=PLAY_YMAX-1; Y>=0; Y--){
-			flag = 0;
-			for (X=0; X<PLAY_XMAX; X++){
-				if (play_buffer[X][Y] == DarkGrey){
-					Xold = X; Yold = Y;
-					flag = 1;
-					rand = lfsr_step(&lfsr_8bit);
-					if (rand >= 205){
-						rand = lfsr_step(&lfsr_8bit);
-						if (rand > 128){
-							drawpowerup(X, Y, 1);
-						}
-						else{
-							drawpowerup(X, Y, 0);
-						}
-						return;
-					}
-				}
-			}
-			if (flag == 1){
-				if (Y == PLAY_YMAX-1 && flag == 0) return;
-				break;
-			}
+		// count the blocks of this line that can be replaced
+		cnt = 0;
+		for (X=0; X<PLAY_XMAX; X++){
+			if (play_buffer[X][Y] == DarkGrey) cnt++;
+		}
+		if (cnt == 0) continue;
+		
+		// choose one of them
+		pick = lfsr_step(&lfsr_8bit) % cnt;
+		for (X=0; X<PLAY_XMAX; X++){
+			if (play_buffer[X][Y] != DarkGrey) continue;
+			if (pick == 0) break;
+			pick--;
+		}
+		
+		drawpowerup(X, Y, lfsr_step(&lfsr_8bit) % 2);
+		LFSRchangeseed(&lfsr_8bit);
+		return 1;
 	}
 	
-	drawpowerup(Xold, Yold, 0);
-	LFSRchangeseed(&lfsr_8bit);
-	
+	return 0;
 }
 
 void clear_line(int Y){
@@ -434,8 +428,7 @@ void update_score(uint8_t lines, uint8_t tetro_placed){
 	
 	// old value: 5
 	if (tetro_placed && cl_5 >= 5){
-		cl_5 -= 5;
-		genpowerup();
+		if (genpowerup()) cl_5 -= 5;		// empty field: try again with the next tetromino
 	}
 	pop_powerup();
 	
