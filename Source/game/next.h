@@ -4,7 +4,8 @@
 #include "LPC17xx.h"
 
 typedef struct{
-	uint8_t current_state, rand_max;
+	uint32_t current_state;
+	uint8_t rand_max;
 } LFSR;
 
 void LFSRinit(LFSR *plfsr, uint8_t rand_max);

@@ -18,6 +18,11 @@ void game_loop(void){
 				game_over();
 			}
 		}
+		else{
+			// the generators never stop: the numbers depend on when the player presses the buttons
+			lfsr_step(&rand_tetro);
+			lfsr_step(&lfsr_8bit);
+		}
 	}
 }
 
